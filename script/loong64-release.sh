@@ -77,6 +77,13 @@ json_field() {
   python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$1" "$2"
 }
 
+hint_403() {
+  echo "GitHub returned 403: the token is valid but cannot write to $REPO." >&2
+  echo "  - fine-grained PAT: Repository permissions -> Contents: Read and write" >&2
+  echo "  - Repository access must include $REPO, not 'Public repositories (read-only)'" >&2
+  echo "  - or use a classic PAT with the repo (or public_repo) scope" >&2
+}
+
 # find_asset_id <release-id> <name>
 find_asset_id() {
   curl -sS --retry 3 --connect-timeout 30 "${auth[@]}" -o "$tmp/assets.json" "$api/releases/$1/assets?per_page=100"
@@ -191,6 +198,7 @@ else
   code="$(curl -sS --retry 3 --connect-timeout 30 "${auth[@]}" -X POST -H 'Content-Type: application/json' --data-binary @"$tmp/release.json" -o "$tmp/created.json" -w '%{http_code}' "$api/releases")"
   if [ "$code" != "201" ]; then
     cat "$tmp/created.json" >&2
+    [ "$code" = "403" ] && hint_403
     exit 1
   fi
   release_id="$(json_field "$tmp/created.json" id)"
@@ -211,6 +219,7 @@ for file in "${files[@]}"; do
     "https://uploads.github.com/repos/$REPO/releases/$release_id/assets?name=$name")"
   if [ "$code" != "201" ]; then
     cat "$tmp/upload.json" >&2
+    [ "$code" = "403" ] && hint_403
     exit 1
   fi
   echo "    ok: $(json_field "$tmp/upload.json" browser_download_url)"
