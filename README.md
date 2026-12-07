@@ -14,6 +14,7 @@
 > - `port.md`：移植记录、设计说明、验证清单和排错；
 > - `script/loong64-setup.sh`：安装/链接 loong64 原生依赖；
 > - `script/loong64-build.sh`：构建并打包 CLI；
+> - `script/loong64-release.sh`：把归档和 npm 包发布到 GitHub Releases；
 > - `script/loong64-nix-0.25.1.patch`：构建 bun-pty 时给 nix 0.25.1 的补丁；
 > - `patches/@opentui%2Fcore@0.9.13.patch`：`@opentui/core@0.9.13` 的 loong64
 >   指针宽度 / 原生库定位 / FFI 栈参数补丁。
@@ -34,6 +35,7 @@ opencode-loong64/
 ├── script/
 │   ├── loong64-setup.sh
 │   ├── loong64-build.sh
+│   ├── loong64-release.sh
 │   └── loong64-nix-0.25.1.patch
 └── patches/
     └── @opentui%2Fcore@0.9.13.patch
@@ -46,6 +48,7 @@ opencode/
 ├── script/
 │   ├── loong64-setup.sh
 │   ├── loong64-build.sh
+│   ├── loong64-release.sh
 │   └── loong64-nix-0.25.1.patch
 └── patches/
     └── @opentui%2Fcore@0.9.13.patch
@@ -241,6 +244,63 @@ dist/npm/opencode-cli-<version>.tgz
 > 4 个文件（主程序 + 3 个 sidecar）必须放在同一目录；
 > 它们按 `path.dirname(process.execPath)` 加载，单独拷贝 `opencode` 会丢失
 > TUI、文件监听和文件搜索能力。
+
+### 4.1 发布到 GitHub Releases
+
+归档约 100 MB，超过 GitHub 普通 Git 仓库的单文件 100 MB 上限，而且大文件会永久
+留在 Git 历史里。因此**发布到 GitHub Release 的 assets，不要提交进 Git**。
+
+准备一个 fine-grained PAT：只授权 `xiangzhai/opencode-loong64`，权限选
+**Contents: Read and write**。然后从源码树（或本仓库）运行：
+
+```bash
+cd /path/to/opencode
+GITHUB_TOKEN=<pat> bash script/loong64-release.sh v2.4.5-loong64.1
+```
+
+脚本会：
+
+1. 收集 `dist/archives/opencode-linux-loong64.tar.gz` 和 `dist/npm/*.tgz`；
+2. 生成 `SHA256SUMS`；
+3. 按 tag 创建 Release（已存在则复用）并上传/覆盖同名 asset；
+4. 打印每个 asset 的下载地址。
+
+也可以显式指定要上传的文件、仓库或先做一次试运行：
+
+```bash
+# 只上传归档
+GITHUB_TOKEN=<pat> bash script/loong64-release.sh v2.4.5-loong64.1 \
+  dist/archives/opencode-linux-loong64.tar.gz
+
+# 发布到 fork 或别的仓库
+GITHUB_REPOSITORY=<owner>/<repo> GITHUB_TOKEN=<pat> \
+  bash script/loong64-release.sh v2.4.5-loong64.1
+
+# 先看会传什么，不访问网络
+DRY_RUN=1 bash script/loong64-release.sh v2.4.5-loong64.1
+```
+
+asset 名称不带版本号，因此发布后可以用稳定地址下载最新版：
+
+```text
+https://github.com/xiangzhai/opencode-loong64/releases/latest/download/opencode-linux-loong64.tar.gz
+https://github.com/xiangzhai/opencode-loong64/releases/latest/download/SHA256SUMS
+```
+
+发布后自检：
+
+```bash
+curl -fsSL https://github.com/xiangzhai/opencode-loong64/releases/latest/download/SHA256SUMS | \
+  grep opencode-linux-loong64.tar.gz
+```
+
+注意事项：
+
+- 上传 100 MB 左右的文件，网络不通时按需使用 `proxychains4`；
+- 当前 dev channel 会把 `*.map`（约 66 MB）打进归档和 npm 包，发布前建议按
+  `port.md` 12.2 第 6 条过滤；
+- 不想用脚本时，也可以用 `gh release create <tag> <files...>`；AOSC OS 没有
+  `gh` 软件包，需要手动安装官方静态二进制或改用上面的 API 脚本。
 
 ---
 
