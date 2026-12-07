@@ -137,6 +137,45 @@ print(json.dumps({
 }, ensure_ascii=False))
 ' "$TAG" "$notes" "${DRAFT:-0}" > "$tmp/release.json"
 
+echo "==> checking token"
+code="$(curl -sS --retry 2 --connect-timeout 30 "${auth[@]}" -o "$tmp/user.json" -w '%{http_code}' https://api.github.com/user)"
+case "$code" in
+  200)
+    echo "    authenticated as $(json_field "$tmp/user.json" login)"
+    ;;
+  401)
+    echo "GitHub rejected the token: 401 Bad credentials." >&2
+    echo "  - make sure GITHUB_TOKEN is a real PAT, not the github_pat_xxx placeholder" >&2
+    echo "  - check it has not expired or been revoked" >&2
+    echo '  - strip any newline from the token, e.g. GITHUB_TOKEN="$(tr -d "\r\n" < token.txt)"' >&2
+    exit 1
+    ;;
+  *)
+    cat "$tmp/user.json" >&2
+    exit 1
+    ;;
+esac
+
+echo "==> checking access to $REPO"
+code="$(curl -sS --retry 2 --connect-timeout 30 "${auth[@]}" -o "$tmp/repo.json" -w '%{http_code}' "$api")"
+case "$code" in
+  200)
+    if [ "$(python3 -c 'import json, sys; print(str(json.load(open(sys.argv[1]))["permissions"]["push"]).lower())' "$tmp/repo.json")" != "true" ]; then
+      echo "Token can read $REPO but cannot write to it. Give it Contents: Read and write." >&2
+      exit 1
+    fi
+    echo "    write access ok"
+    ;;
+  404)
+    echo "Token cannot see $REPO. For a fine-grained PAT, select this repository under Repository access." >&2
+    exit 1
+    ;;
+  *)
+    cat "$tmp/repo.json" >&2
+    exit 1
+    ;;
+esac
+
 echo
 echo "==> looking up release $TAG"
 code="$(curl -sS --retry 3 --connect-timeout 30 "${auth[@]}" -o "$tmp/existing.json" -w '%{http_code}' "$api/releases/tags/$TAG")"
