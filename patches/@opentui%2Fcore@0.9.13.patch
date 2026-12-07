@@ -1,0 +1,45 @@
+diff --git a/chunk-bun-psrb5060.js b/chunk-bun-psrb5060.js
+index adb0c2780c252782dc419c88116e5966cbda0064..6c0e0054b951b8ccc28e8d4ed3002290620e3a76 100644
+--- a/chunk-bun-psrb5060.js
++++ b/chunk-bun-psrb5060.js
+@@ -2827,12 +2827,13 @@
+   callbacks.add(instance);
+   return instance;
+ }
++var LOONG64_FFI_ARGS = process.arch === "loong64";
+ function normalizeBunDefinitions(definitions) {
+-  return Object.fromEntries(Object.entries(definitions).map(([name, definition]) => [name, normalizeBunDefinition(definition)]));
++  return Object.fromEntries(Object.entries(definitions).map(([name, definition]) => [name, normalizeBunDefinition(definition, true)]));
+ }
+-function normalizeBunDefinition(definition) {
++function normalizeBunDefinition(definition, isNativeCall) {
+   return {
+-    args: definition.args,
++    args: isNativeCall && LOONG64_FFI_ARGS ? definition.args.map((arg) => (arg === "u32" ? "u64" : arg)) : definition.args,
+     returns: definition.returns,
+     ptr: definition.ptr == null ? undefined : toBunPointer(definition.ptr),
+     threadsafe: definition.threadsafe
+@@ -4563,7 +4564,7 @@
+   console.error("FATAL ERROR:", message);
+   throw new Error(message);
+ }
+-var pointerSize = process.arch === "x64" || process.arch === "arm64" ? 8 : 4;
++var pointerSize = process.arch === "x64" || process.arch === "arm64" || process.arch === "loong64" ? 8 : 4;
+ var isBun2 = typeof process !== "undefined" && "bun" in process.versions;
+ var typeSizes = {
+   u8: 1,
+@@ -6028,10 +6029,13 @@
+   return resolveBundledFilePath2(TREE_SITTER_WASM_ASSET_KEY, () => import("web-tree-sitter/tree-sitter.wasm", { with: { type: "wasm" } }), () => import.meta.resolve(TREE_SITTER_WASM_ASSET_KEY), import.meta.url);
+ }
+ async function resolveNativeLibraryPath() {
+-  const asset = getNativeAssetDescriptor(getCurrentNodeAssetTarget());
+   if (process.env.OPENTUI_LIB_PATH) {
+     return resolve2(process.env.OPENTUI_LIB_PATH);
+   }
++  if (process.platform === "linux" && process.arch === "loong64") {
++    return join2(dirname(process.execPath), "libopentui.so");
++  }
++  const asset = getNativeAssetDescriptor(getCurrentNodeAssetTarget());
+   const configuredPath = resolveAssetRootPath(asset.key);
+   if (configuredPath !== undefined) {
+     return configuredPath;
